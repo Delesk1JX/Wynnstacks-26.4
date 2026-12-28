@@ -1,11 +1,11 @@
 # WynnStacks (26.4 / 26.4.1)
 
 An unofficial Fabric port of [Fataled's WynnStacks](https://github.com/Fataled/Wynnstacks)
-to **Minecraft 26.4 and 26.4.1**. It adds a configurable client-side HUD for the
+2.1 to **Minecraft 26.4 and 26.4.1**. It adds a configurable client-side HUD for the
 [Wynncraft](https://wynncraft.com) server: mob debuff stacks while you fight and
 an optional Satsujin (Shadestepper aspect) cooldown timer.
 
-- **Version:** 2.0+26.4
+- **Version:** 2.1+26.4
 - **Minecraft:** 26.4, 26.4.1 (one jar, Java 25)
 - **Side:** client only
 - **Loader:** Fabric Loader >= 0.20.1, Fabric API
@@ -47,7 +47,7 @@ Toggle **Aspect Lvl 2** in the config if you have the upgraded aspect
 - `/Wynnstacks Help` and `/Wynnstacks Demo` client commands.
 - English and Russian (`ru_ru`) localization.
 
-## Changes relative to upstream WynnStacks 1.21.11 (v2.0)
+## Changes relative to upstream WynnStacks 2.1 (1.21.11 branch, commit 60f0f9a)
 
 ### Port to Minecraft 26.4 / 26.4.1
 - Rewritten against the unobfuscated Minecraft 26.4.1 API (Java 25, Fabric
