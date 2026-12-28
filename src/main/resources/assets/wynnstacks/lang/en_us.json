@@ -1,4 +1,48 @@
 {
-  "category.hud": "WynnStacks",
-  "Key.hud.open_config": "Open HUD Config"
+  "key.category.wynnstacks.hud": "WynnStacks",
+  "key.wynnstacks.open_config": "Open HUD Config",
+
+  "gui.wynnstacks.config.title": "WynnStacks Config",
+  "gui.wynnstacks.category.general": "General",
+  "gui.wynnstacks.category.debuff": "Debuff HUD",
+  "gui.wynnstacks.category.satsujin": "Satsujin HUD",
+  "gui.wynnstacks.category.symbols": "Symbols",
+  "gui.wynnstacks.category.colors": "Colors",
+  "gui.wynnstacks.reset": "Reset",
+  "gui.wynnstacks.done": "Done",
+  "gui.wynnstacks.on": "ON",
+  "gui.wynnstacks.off": "OFF",
+
+  "gui.wynnstacks.option.target_distance": "Target Distance",
+  "gui.wynnstacks.option.audio_range": "Audio Range",
+  "gui.wynnstacks.option.cone_angle": "Cone Angle",
+  "gui.wynnstacks.option.ignore_players": "Ignore Players",
+  "gui.wynnstacks.option.show_hud": "Show HUD",
+  "gui.wynnstacks.option.position_x": "Position X",
+  "gui.wynnstacks.option.position_y": "Position Y",
+  "gui.wynnstacks.option.scale": "Scale",
+  "gui.wynnstacks.option.volume": "Volume",
+  "gui.wynnstacks.option.aspect_lvl2": "Aspect Lvl 2",
+  "gui.wynnstacks.option.use_end_sounds": "Use End Sounds",
+
+  "gui.wynnstacks.profile.debuff": "Debuff",
+  "gui.wynnstacks.profile.satsujin": "Satsujin",
+  "gui.wynnstacks.profile.marked": "Marked",
+  "gui.wynnstacks.profile.discombobulate": "Discombobulate",
+  "gui.wynnstacks.profile.poison": "Poison",
+  "gui.wynnstacks.profile.tricks": "Tricks",
+  "gui.wynnstacks.profile.drained": "Drained",
+  "gui.wynnstacks.profile.enkindled": "Enkindled",
+  "gui.wynnstacks.profile.confusion": "Confusion",
+  "gui.wynnstacks.profile.contamination": "Contamination",
+  "gui.wynnstacks.profile.weakened": "Weakened",
+  "gui.wynnstacks.profile.twilight": "Twilight",
+  "gui.wynnstacks.profile.vulnerable": "Vulnerable",
+
+  "hud.wynnstacks.satsujin_timer": "Satsujin Timer: %ss",
+
+  "commands.wynnstacks.help.intro": "Hi! You seem to be new to WynnStacks (or just need a refresher), so let me explain how it works.\nPress H to open the main menu and choose what you want to customize.\n",
+  "commands.wynnstacks.help.debuffs": "Debuffs - Choose the X/Y position of the HUD and which debuffs are shown.",
+  "commands.wynnstacks.help.satsujin": "Satsujin CD - Only use this if you are a Shadestepper, as it can cause performance hits.",
+  "commands.wynnstacks.demo.shown": "HUD demo shown for ~10s."
 }

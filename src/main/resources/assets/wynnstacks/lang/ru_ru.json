@@ -1,0 +1,48 @@
+{
+  "key.category.wynnstacks.hud": "WynnStacks",
+  "key.wynnstacks.open_config": "Открыть настройки HUD",
+
+  "gui.wynnstacks.config.title": "Настройки WynnStacks",
+  "gui.wynnstacks.category.general": "Общие",
+  "gui.wynnstacks.category.debuff": "HUD дебаффов",
+  "gui.wynnstacks.category.satsujin": "HUD Satsujin",
+  "gui.wynnstacks.category.symbols": "Символы",
+  "gui.wynnstacks.category.colors": "Цвета",
+  "gui.wynnstacks.reset": "Сбросить",
+  "gui.wynnstacks.done": "Готово",
+  "gui.wynnstacks.on": "ВКЛ",
+  "gui.wynnstacks.off": "ВЫКЛ",
+
+  "gui.wynnstacks.option.target_distance": "Дальность цели",
+  "gui.wynnstacks.option.audio_range": "Радиус звука",
+  "gui.wynnstacks.option.cone_angle": "Угол конуса",
+  "gui.wynnstacks.option.ignore_players": "Игнорировать игроков",
+  "gui.wynnstacks.option.show_hud": "Показывать HUD",
+  "gui.wynnstacks.option.position_x": "Позиция X",
+  "gui.wynnstacks.option.position_y": "Позиция Y",
+  "gui.wynnstacks.option.scale": "Масштаб",
+  "gui.wynnstacks.option.volume": "Громкость",
+  "gui.wynnstacks.option.aspect_lvl2": "Аспект ур. 2",
+  "gui.wynnstacks.option.use_end_sounds": "Звук окончания",
+
+  "gui.wynnstacks.profile.debuff": "Дебафф",
+  "gui.wynnstacks.profile.satsujin": "Satsujin",
+  "gui.wynnstacks.profile.marked": "Метка",
+  "gui.wynnstacks.profile.discombobulate": "Дезориентация",
+  "gui.wynnstacks.profile.poison": "Яд",
+  "gui.wynnstacks.profile.tricks": "Уловки",
+  "gui.wynnstacks.profile.drained": "Истощение",
+  "gui.wynnstacks.profile.enkindled": "Возгорание",
+  "gui.wynnstacks.profile.confusion": "Замешательство",
+  "gui.wynnstacks.profile.contamination": "Заражение",
+  "gui.wynnstacks.profile.weakened": "Ослабление",
+  "gui.wynnstacks.profile.twilight": "Сумерки",
+  "gui.wynnstacks.profile.vulnerable": "Уязвимость",
+
+  "hud.wynnstacks.satsujin_timer": "Таймер Satsujin: %ss",
+
+  "commands.wynnstacks.help.intro": "Привет! Похоже, вы новичок в WynnStacks (или просто нуждаетесь в подсказке), поэтому расскажу, как всё работает.\nНажмите H, чтобы открыть главное меню и выбрать, что настроить.\n",
+  "commands.wynnstacks.help.debuffs": "Дебаффы — выберите позицию HUD по X/Y и отметьте, какие дебаффы показывать.",
+  "commands.wynnstacks.help.satsujin": "Satsujin CD — используйте только если вы Shadestepper, иначе это может снизить производительность.",
+  "commands.wynnstacks.demo.shown": "Демо HUD показано примерно на 10 секунд."
+}
