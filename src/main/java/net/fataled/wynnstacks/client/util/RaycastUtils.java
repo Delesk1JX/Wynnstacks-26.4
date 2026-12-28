@@ -2,52 +2,57 @@ package net.fataled.wynnstacks.client.util;
 
 import net.fataled.wynnstacks.client.config.HudConfig;
 import net.fataled.wynnstacks.client.label.MobLabelUtils;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.decoration.DisplayEntity.TextDisplayEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
 import java.util.List;
-
-import static java.lang.Math.sqrt;
-
 
 public final class RaycastUtils {
 
+    private RaycastUtils() {}
 
-    public static Entity getLookedAtEntity(MinecraftClient client, double coneAngle, boolean ignorePlayers) {
+    public static Entity getLookedAtEntity(Minecraft client, double coneAngle, boolean ignorePlayers) {
         Entity cameraEntity = client.getCameraEntity();
-        if (cameraEntity == null || client.world == null) return null;
+        if (cameraEntity == null || client.level == null) return null;
 
-        Vec3d camPos = cameraEntity.getCameraPosVec(1.0f);
-        Vec3d camDir = cameraEntity.getRotationVec(1.0f);
+        Vec3 camPos = cameraEntity.getEyePosition(1.0f);
+        Vec3 camDir = cameraEntity.getViewVector(1.0f);
 
-        Box scanBox = cameraEntity.getBoundingBox().stretch(camDir.multiply(HudConfig.INSTANCE.maxTargetDistance)).expand(1.0);
+        AABB scanBox = cameraEntity.getBoundingBox()
+                .expandTowards(camDir.scale(HudConfig.INSTANCE.maxTargetDistance))
+                .inflate(1.0);
 
-        List<Entity> candidates = client.world.getOtherEntities(cameraEntity, scanBox, e ->
+        // Keep the broad-phase predicate cheap: text components and strings are
+        // only inspected for entities that actually sit inside the view cone.
+        List<Entity> candidates = client.level.getEntities(cameraEntity, scanBox, e ->
                 e.isAlive()
-                        && (!ignorePlayers || !(e instanceof PlayerEntity))
-                        && !isDamageTextDisplay(e)
+                        && (!ignorePlayers || !(e instanceof Player))
         );
 
         Entity best = null;
         double bestScore = Double.MAX_VALUE;
+        double maxAngle = Math.toRadians(coneAngle);
 
         for (Entity e : candidates) {
-            Vec3d entityPos = e.getEntityPos().add(0, e.getHeight() / 2.0, 0);
-            Vec3d toEntity = entityPos.subtract(camPos).normalize();
-            double dot = Math.clamp(camDir.dotProduct(toEntity), -1.0, 1.0);
+            Vec3 entityPos = e.position().add(0, e.getBbHeight() / 2.0, 0);
+            Vec3 toEntity = entityPos.subtract(camPos).normalize();
+            double dot = Math.clamp(camDir.dot(toEntity), -1.0, 1.0);
             double angle = Math.acos(dot);
 
-            if (angle <= Math.toRadians(coneAngle)) {
-                double dist = camPos.squaredDistanceTo(entityPos);
-                double score = sqrt(dist) + angle * 5; // Angle is weighted higher than distance
+            if (angle > maxAngle) continue;
+            if (isDamageTextDisplay(e)) continue;
 
-                if (score < bestScore) {
-                    bestScore = score;
-                    best = e;
-                }
+            double dist = camPos.distanceToSqr(entityPos);
+            double score = Math.sqrt(dist) + angle * 5; // Angle is weighted higher than distance
+
+            if (score < bestScore) {
+                bestScore = score;
+                best = e;
             }
         }
 
@@ -55,8 +60,11 @@ public final class RaycastUtils {
     }
 
     public static boolean isDamageTextDisplay(Entity entity) {
-        if (!(entity instanceof TextDisplayEntity td)) return false;
-        String text = td.getText() != null ? td.getText().getString().trim() : "";
-        return MobLabelUtils.isProbablyDamageLine(text);
+        if (!(entity instanceof Display.TextDisplay td)) return false;
+        var state = td.textRenderState();
+        if (state == null) return false;
+        Component text = state.text();
+        if (text == null) return false;
+        return MobLabelUtils.isProbablyDamageLine(text.getString());
     }
 }

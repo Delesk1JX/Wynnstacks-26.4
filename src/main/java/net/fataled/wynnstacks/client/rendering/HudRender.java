@@ -2,87 +2,98 @@ package net.fataled.wynnstacks.client.rendering;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fataled.wynnstacks.client.WynnstacksClient;
 import net.fataled.wynnstacks.client.config.HudConfig;
 import net.fataled.wynnstacks.client.label.MobLabelUtils;
 import net.fataled.wynnstacks.client.util.LoggerUtils;
 import net.fataled.wynnstacks.client.util.RaycastUtils;
-import net.fataled.wynnstacks.client.WynnstacksClient;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.Entity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+
 import static net.fataled.wynnstacks.client.rendering.PuaStyler.stylePUAOnly;
 
 public class HudRender {
     private static final HudRender INSTANCE = new HudRender();
-    private static final Identifier HUD_RENDER_LAYER = Identifier.of("wynnstacks", "hud_render_layer");
+    private static final Identifier HUD_RENDER_LAYER =
+            Identifier.fromNamespaceAndPath("wynnstacks", "hud_render_layer");
     private static final int HOLD_TICKS = 60;
     private UUID lastTargetId = null;
-    private List<String> cachedLines = java.util.Collections.emptyList();
+    private List<String> cachedLines = Collections.emptyList();
     private long holdUntilTick = 0;
 
+    // Styled line cache: rebuilding Components for every line on every frame
+    // is pure garbage once the lines and the symbol/config version are stable.
+    private List<String> styledSource = null;
+    private int styledSymbolVersion = Integer.MIN_VALUE;
+    private List<Component> styledLines = Collections.emptyList();
+
     public static void registerHudCallback() {
-        HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, HUD_RENDER_LAYER, INSTANCE::render);
+        HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, HUD_RENDER_LAYER, INSTANCE::extractRenderState);
     }
 
     public static void pushDemo() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.world == null)
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null)
             return;
         INSTANCE.cachedLines = List.of(
                 "\uE03A 4",
                 "HP 1000/1000",
                 "Distance 12.4m");
         INSTANCE.lastTargetId = UUID.randomUUID();
-        INSTANCE.holdUntilTick = mc.world.getTime() + 200;
+        INSTANCE.holdUntilTick = mc.level.getGameTime() + 200;
     }
 
-    public void render(DrawContext drawContext, RenderTickCounter tickDelta) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player == null || mc.world == null)
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null)
             return;
-        // 1) Raid counter block
 
-        // 2) Acquire target + build live lines
+        // 1) Satsujin timer is independent of the debuff HUD toggle.
+        if (HudConfig.INSTANCE.showSatsujinHud) {
+            renderSatsujinHud(ctx, mc);
+        }
+
+        // 2) Nothing below is visible when the debuff HUD is disabled, so skip
+        //    the raycast and label parsing entirely.
+        if (!HudConfig.INSTANCE.showHud)
+            return;
+
+        // 3) Acquire target + build live lines
         Entity target = RaycastUtils.getLookedAtEntity(
                 mc,
                 HudConfig.INSTANCE.coneAngleDeg,
                 HudConfig.INSTANCE.ignorePlayers);
 
-        long currentTick = mc.world.getTime();
+        long currentTick = mc.level.getGameTime();
         List<String> liveLines = List.of();
         UUID currentId = null;
 
-        // 3) Satsujin timer
-        if (HudConfig.INSTANCE.showSatsujinHud) {
-            renderSatsujinHud(drawContext, mc);
-        }
-
-        if (target == null)
-            return;
-        List<String> statLines = MobLabelUtils.getStatLines(target);
-        if (HudConfig.INSTANCE.debugMode) {
-            LoggerUtils.info("statlines: {}", statLines);
-        }
-        if (!statLines.isEmpty()) {
-            String label = MobLabelUtils.removeUnrenderableChars(
-                    MobLabelUtils.getEntityLabelName(target), false).trim();
-
-            if (!MobLabelUtils.isPriority(label))
-                return;
-
-            if (!label.isBlank()) {
-                statLines = new ArrayList<>(statLines);
-                statLines.addFirst(label);
+        if (target != null) {
+            MobLabelUtils.LabelData data = MobLabelUtils.getLabelData(target);
+            List<String> statLines = data.statLines();
+            if (HudConfig.INSTANCE.debugMode) {
+                LoggerUtils.info("statlines: {}", statLines);
             }
-            liveLines = statLines;
-            currentId = target.getUuid();
+            if (!statLines.isEmpty()) {
+                String label = MobLabelUtils.removeUnrenderableChars(data.label(), false).trim();
+
+                if (MobLabelUtils.isPriority(label)) {
+                    if (!label.isBlank()) {
+                        statLines = new ArrayList<>(statLines);
+                        statLines.addFirst(label);
+                    }
+                    liveLines = statLines;
+                    currentId = target.getUUID();
+                }
+            }
         }
 
         // 4) Linger/cache logic
@@ -94,21 +105,20 @@ public class HudRender {
             holdUntilTick = currentTick + HOLD_TICKS;
         } else if (currentTick > holdUntilTick) {
             lastTargetId = null;
-            cachedLines = java.util.Collections.emptyList();
+            cachedLines = Collections.emptyList();
         }
 
         // 5) Draw HUD (live or cached), movable via HudConfig x/y and scale
-
-        if (HudConfig.INSTANCE.showHud && !cachedLines.isEmpty()) {
-            renderDebuffHud(drawContext, mc);
+        if (!cachedLines.isEmpty()) {
+            renderDebuffHud(ctx, mc);
         }
-
     }
 
-    private void renderSatsujinHud(DrawContext ctx, MinecraftClient mc) {
-        if (!(WynnstacksClient.soundListener != null && WynnstacksClient.soundListener.getCountdownTicks() > 0))
+    private void renderSatsujinHud(GuiGraphicsExtractor ctx, Minecraft mc) {
+        var listener = WynnstacksClient.soundListener;
+        if (!(listener != null && listener.getCountdownTicks() > 0))
             return;
-        var ms = ctx.getMatrices();
+        var ms = ctx.pose();
         var satsu = HudConfig.INSTANCE.obtain(HudConfig.SATSUJIN);
         float scale = satsu.scale;
         int x = HudConfig.INSTANCE.satsujinX;
@@ -120,9 +130,9 @@ public class HudRender {
             int drawX = Math.round(x / scale);
             int drawY = Math.round(y / scale);
 
-            ctx.drawTextWithShadow(
-                    mc.textRenderer,
-                    Text.of("Satsujin Timer: " + (WynnstacksClient.soundListener.getCountdownTicks() / 20) + "s"),
+            ctx.text(
+                    mc.font,
+                    Component.translatable("hud.wynnstacks.satsujin_timer", listener.getCountdownTicks() / 20),
                     drawX,
                     drawY,
                     satsu.solidRgb);
@@ -131,8 +141,12 @@ public class HudRender {
         }
     }
 
-    private void renderDebuffHud(DrawContext ctx, MinecraftClient mc) {
-        var ms = ctx.getMatrices();
+    private void renderDebuffHud(GuiGraphicsExtractor ctx, Minecraft mc) {
+        List<Component> lines = styledLines();
+        if (lines.isEmpty())
+            return;
+
+        var ms = ctx.pose();
         var debuff = HudConfig.INSTANCE.obtain(HudConfig.DEBUFF);
         float scale = debuff.scale;
 
@@ -146,23 +160,29 @@ public class HudRender {
             int drawX = Math.round(x / scale);
             int drawY = Math.round(y / scale);
 
-            int lineHeight = mc.textRenderer.fontHeight + 3;
+            int lineHeight = mc.font.lineHeight + 3;
 
-            for (String line : cachedLines) {
-                Text styled = stylePUAOnly(line);
-
-                ctx.drawTextWithShadow(
-                        mc.textRenderer,
-                        styled,
-                        drawX,
-                        drawY,
-                        -1);
-
+            for (Component line : lines) {
+                ctx.text(mc.font, line, drawX, drawY, -1);
                 drawY += lineHeight;
             }
         } finally {
             ms.popMatrix();
         }
+    }
 
+    private List<Component> styledLines() {
+        int version = HudConfig.symbolVersion();
+        if (cachedLines == styledSource && version == styledSymbolVersion)
+            return styledLines;
+
+        List<Component> out = new ArrayList<>(cachedLines.size());
+        for (String line : cachedLines) {
+            out.add(stylePUAOnly(line));
+        }
+        styledSource = cachedLines;
+        styledSymbolVersion = version;
+        styledLines = out;
+        return out;
     }
 }

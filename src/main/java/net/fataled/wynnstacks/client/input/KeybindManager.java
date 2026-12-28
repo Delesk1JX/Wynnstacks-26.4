@@ -1,34 +1,30 @@
 package net.fataled.wynnstacks.client.input;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fataled.wynnstacks.client.config.screen.HudConfigScreen;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
 
 public class KeybindManager {
 
-    private static KeyBinding openHudConfig;
+    private static final KeyMapping.Category HUD_CATEGORY =
+            KeyMapping.Category.register(Identifier.fromNamespaceAndPath("wynnstacks", "hud"));
+
+    private static KeyMapping openHudConfig;
 
     public static void register() {
-        openHudConfig = registerKey("Key.hud.open_config", GLFW.GLFW_KEY_H, "wynnstacks.hud");
+        openHudConfig = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.wynnstacks.open_config",
+                InputConstants.Type.KEYBOARD,
+                InputConstants.KEY_H,
+                HUD_CATEGORY));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-
-            if (openHudConfig.wasPressed()) {
-                client.setScreen(new HudConfigScreen(client.currentScreen));
+            while (openHudConfig.consumeClick()) {
+                client.gui.setScreen(new HudConfigScreen(client.gui.screen()));
             }
-
         });
-
     }
-
-    private static KeyBinding registerKey(String name, int keyCode, String id) {
-
-        return KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                name,
-                keyCode,
-                KeyBinding.Category.create(Identifier.of(id))));
-    }
-
 }

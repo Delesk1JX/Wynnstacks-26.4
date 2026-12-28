@@ -1,25 +1,26 @@
 package net.fataled.wynnstacks.client.sound;
 
+import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
+
 import net.fataled.wynnstacks.client.config.HudConfig;
 import net.fataled.wynnstacks.client.label.MobLabelUtils;
 import net.fataled.wynnstacks.client.util.LoggerUtils;
 import net.fataled.wynnstacks.client.util.RaycastUtils;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.client.sound.SoundInstance;
-import net.minecraft.client.sound.SoundInstanceListener;
-import net.minecraft.client.sound.WeightedSoundSet;
-import net.minecraft.entity.Entity;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.Identifier;
-import java.util.List;
-import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundEventListener;
+import net.minecraft.client.sounds.WeighedSoundEvents;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.Entity;
 
-public class SoundListener implements SoundInstanceListener {
+public class SoundListener implements SoundEventListener {
 
-    private static final Identifier SOUND_ONE = Identifier.of("minecraft:block.end_portal.spawn");
-    private static final Identifier SOUND_TWO = Identifier.of("minecraft:block.enchantment_table.use");
+    private static final Identifier SOUND_ONE = Identifier.parse("minecraft:block.end_portal.spawn");
+    private static final Identifier SOUND_TWO = Identifier.parse("minecraft:block.enchantment_table.use");
     // How far apart the pair can be (in ticks)
     private static final int MAX_TICKS_BETWEEN = 10;
     private static final int MIN_GAP_BETWEEN_TRIGGERS = 3;
@@ -32,7 +33,7 @@ public class SoundListener implements SoundInstanceListener {
     // Light queue (sound thread -> client tick thread)
     private static final ConcurrentLinkedQueue<Long> triggerQueue = new ConcurrentLinkedQueue<>();
 
-    private final MinecraftClient mc = MinecraftClient.getInstance();
+    private final Minecraft mc = Minecraft.getInstance();
 
     private volatile long lastSoundOneTick = -1000;
     private volatile long lastSoundTwoTick = -1000;
@@ -51,12 +52,12 @@ public class SoundListener implements SoundInstanceListener {
     private long cachedEntityTick = -1000;
     private static final int TARGET_CACHE_TICKS = 6;
 
-   @Override
-    public void onSoundPlayed(SoundInstance sound, WeightedSoundSet set, float volume) {
-        if (mc.player == null || mc.world == null) return;
+    @Override
+    public void onPlaySound(SoundInstance sound, WeighedSoundEvents set, float volume, boolean loop) {
+        if (mc.player == null || mc.level == null) return;
 
-        final Identifier id = sound.getId();
-        final long tick = mc.world.getTime();
+        final Identifier id = sound.getIdentifier();
+        final long tick = mc.level.getGameTime();
 
         // optional distance gate (can comment out for testing)
         if (!sound.isRelative()) {
@@ -64,7 +65,7 @@ public class SoundListener implements SoundInstanceListener {
             double dy = sound.getY() - mc.player.getY();
             double dz = sound.getZ() - mc.player.getZ();
             double max = Math.max(24.0, HudConfig.INSTANCE.range + 24.0);
-            if ((dx*dx + dy*dy + dz*dz) > (max*max)) return;
+            if ((dx * dx + dy * dy + dz * dz) > (max * max)) return;
         }
 
         // update whichever timestamp matches
@@ -79,18 +80,17 @@ public class SoundListener implements SoundInstanceListener {
         // if both sounds are close in time, trigger once
         if (!isCountdownActive
                 && Math.abs(lastSoundOneTick - lastSoundTwoTick) <= MAX_TICKS_BETWEEN
-                && (tick - lastTriggerSoundTick) >= MIN_GAP_BETWEEN_TRIGGERS)
-        {
+                && (tick - lastTriggerSoundTick) >= MIN_GAP_BETWEEN_TRIGGERS) {
             lastTriggerSoundTick = tick;
             triggerQueue.offer(tick);
-            String logging = String.format("[SND] pair OK: one={%d}, two={%d}, Δ={%d}",lastSoundOneTick, lastSoundTwoTick, Math.abs(lastSoundOneTick - lastSoundTwoTick));
-            LoggerUtils.info(logging);
+            LoggerUtils.info("[SND] pair OK: one={}, two={}, delta={}",
+                    lastSoundOneTick, lastSoundTwoTick, Math.abs(lastSoundOneTick - lastSoundTwoTick));
         }
     }
 
     public void tick() {
-        if (mc.world == null) return;
-        final long tick = mc.world.getTime();
+        if (mc.level == null) return;
+        final long tick = mc.level.getGameTime();
         if (tick == lastProcessedTick) return;
         lastProcessedTick = tick;
 
@@ -103,7 +103,7 @@ public class SoundListener implements SoundInstanceListener {
             }
         }
 
-        // No new trigger or we’re throttled / already active
+        // No new trigger or we're throttled / already active
         if (trigger == null || isCountdownActive || (tick - lastEvalTick) < EVAL_COOLDOWN_TICKS) {
             progressCountdown(tick);
             return;
@@ -117,9 +117,8 @@ public class SoundListener implements SoundInstanceListener {
 
         Entity target = getTargetWithCache(cone, ignorePlayers, tick);
         if (target != null) {
-            String label = MobLabelUtils.getEntityLabelName(target);
-            List<String> stats = MobLabelUtils.getStatLines(target);
-            if (shouldStart(label, stats)) {
+            MobLabelUtils.LabelData data = MobLabelUtils.getLabelData(target);
+            if (shouldStart(data.label(), data.statLines())) {
                 startCountdown();
                 LoggerUtils.info("Starting countdown");
             }
@@ -151,8 +150,8 @@ public class SoundListener implements SoundInstanceListener {
 
         // If raycast fails but cache is fresh, try to resolve the cached id (player moved slightly)
         if ((tick - cachedEntityTick) <= TARGET_CACHE_TICKS && cachedEntityId != -1) {
-            if (mc.world != null) {
-                Entity cached = mc.world.getEntityById(cachedEntityId);
+            if (mc.level != null) {
+                Entity cached = mc.level.getEntity(cachedEntityId);
                 if (cached != null) return cached;
             }
         }
@@ -164,12 +163,11 @@ public class SoundListener implements SoundInstanceListener {
     private boolean shouldStart(String label, List<String> stats) {
         if (label == null || stats == null || stats.isEmpty()) return false;
 
-        // priority name check (lower once)
-        String cleaned = label.toLowerCase(Locale.ROOT);
-        boolean hasPriority = MobLabelUtils.isPriority(cleaned);
+        // priority name check
+        boolean hasPriority = MobLabelUtils.isPriority(label);
         if (!hasPriority) return false;
 
-        // cheap heart 4–9 check without regex
+        // cheap heart 4-9 check without regex
         for (String s : stats) {
             if (s == null || s.isEmpty()) continue;
             if (hasHeart4to9(s)) return true;
@@ -177,7 +175,7 @@ public class SoundListener implements SoundInstanceListener {
         return false;
     }
 
-    // Looks for U+271C '✜' followed by optional spaces and a digit 4–9.
+    // Looks for U+271C '✜' followed by optional spaces and a digit 4-9.
     private static boolean hasHeart4to9(String s) {
         int len = s.length();
         for (int i = 0; i < len; ) {
@@ -205,7 +203,6 @@ public class SoundListener implements SoundInstanceListener {
         countdownTicks = HudConfig.INSTANCE.aspectLvl2 ? 10 * 20 : 15 * 20;
         isCountdownActive = true;
         hasSoundPlayed = false;
-        // LOGGER.info("[SoundListener] Countdown started: {} ticks", countdownTicks);
     }
 
     public int getCountdownTicks() { return countdownTicks; }
@@ -213,7 +210,7 @@ public class SoundListener implements SoundInstanceListener {
     public void playEndSound() {
         if (hasSoundPlayed) return;
         mc.getSoundManager().play(
-                PositionedSoundInstance.ui(SoundEvents.ITEM_TRIDENT_RETURN, 1.0f, HudConfig.INSTANCE.volume)
+                SimpleSoundInstance.forUI(Holder.direct(SoundEvents.TRIDENT_RETURN), 1.0f, HudConfig.INSTANCE.volume)
         );
         hasSoundPlayed = true;
     }

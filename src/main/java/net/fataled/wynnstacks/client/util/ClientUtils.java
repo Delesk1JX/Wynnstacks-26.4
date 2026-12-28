@@ -1,26 +1,30 @@
 package net.fataled.wynnstacks.client.util;
 
 import com.mojang.authlib.GameProfile;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 public final class ClientUtils {
 
     private ClientUtils() {}
 
-    /** Returns the set of plain (no colours) player names in the tab‑list. */
+    /** Returns the set of plain (no colours) player names in the tab list. */
     public static Set<String> getOnlinePlayerNames() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.getNetworkHandler() == null) return Set.of();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getConnection() == null) return Set.of();
 
-        return mc.getNetworkHandler().getPlayerList().stream()
-                .map(PlayerListEntry::getProfile)
-                .map(GameProfile::name)
-                .collect(Collectors.toUnmodifiableSet());
+        Set<String> names = new HashSet<>();
+        for (PlayerInfo info : mc.getConnection().getListedOnlinePlayers()) {
+            if (info == null) continue;
+            GameProfile profile = info.getProfile();
+            if (profile == null) continue;
+            String name = profile.name();
+            if (name != null) names.add(name);
+        }
+        return names.isEmpty() ? Set.of() : Collections.unmodifiableSet(names);
     }
 }
-
-

@@ -5,7 +5,8 @@ import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fataled.wynnstacks.client.util.LoggerUtils;
 
-import java.io.*;
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,13 +25,21 @@ public class HudConfigManager {
             try (var reader = Files.newBufferedReader(CONFIG_PATH.toPath(), StandardCharsets.UTF_8)) {
                 HudConfig parsed = GSON.fromJson(reader, HudConfig.class);
                 HudConfig.INSTANCE.copyFrom(parsed);
-                HudConfig.INSTANCE.ensureDefaults();
                 if (HudConfig.INSTANCE.chosenSymbols == null) {
                     HudConfig.INSTANCE.chosenSymbols = new LinkedHashMap<>();
                 }
+                if (HudConfig.INSTANCE.profiles == null) {
+                    HudConfig.INSTANCE.profiles = new LinkedHashMap<>();
+                }
+                HudConfig.INSTANCE.ensureDefaults();
+                HudConfig.bumpSymbolVersion();
                 LoggerUtils.info("HUD config loaded successfully.");
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 LoggerUtils.error("Failed to load HUD config", e);
+                HudConfig.INSTANCE.chosenSymbols = HudConfig.defaultChosenSymbols();
+                HudConfig.INSTANCE.profiles = new LinkedHashMap<>();
+                HudConfig.INSTANCE.ensureDefaults();
+                HudConfig.bumpSymbolVersion();
             }
         } else {
             LoggerUtils.warn("HUD config file not found. Creating default config.");
@@ -61,7 +70,7 @@ public class HudConfigManager {
     }
 
     public static void reset() {
-
+        HudConfig.INSTANCE.debugMode = false;
         HudConfig.INSTANCE.x = 0;
         HudConfig.INSTANCE.y = 10;
         HudConfig.INSTANCE.maxTargetDistance = 24.0f;
@@ -81,14 +90,18 @@ public class HudConfigManager {
         if (HudConfig.INSTANCE.chosenSymbols == null) {
             HudConfig.INSTANCE.chosenSymbols = new LinkedHashMap<>();
         }
-        // Seed your default keys (strings are safest in JSON)
+        // Seed default keys (strings are safest in JSON)
         var defaultCodes = HudConfig.defaultChosenSymbols().keySet();
         for (String code : defaultCodes) {
-            HudConfig.INSTANCE.chosenSymbols.putIfAbsent(code, true); // or false if you prefer
+            HudConfig.INSTANCE.chosenSymbols.putIfAbsent(code, true);
         }
 
-        // Flip everything on (or off)
+        // Flip everything on
         HudConfig.INSTANCE.chosenSymbols.replaceAll((k, v) -> true);
+
+        HudConfig.INSTANCE.profiles = new LinkedHashMap<>();
+        HudConfig.INSTANCE.ensureDefaults();
+        HudConfig.bumpSymbolVersion();
 
         LoggerUtils.info("HUD config reset to default values.");
     }

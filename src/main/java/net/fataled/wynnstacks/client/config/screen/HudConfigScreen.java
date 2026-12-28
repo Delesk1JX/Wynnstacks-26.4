@@ -1,20 +1,20 @@
-//TODO give vuln its logo
-
 package net.fataled.wynnstacks.client.config.screen;
 
 import net.fataled.wynnstacks.client.config.HudConfig;
 import net.fataled.wynnstacks.client.config.HudConfigManager;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.Selectable;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.ElementListWidget;
-import net.minecraft.client.gui.widget.SliderWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
+import net.fataled.wynnstacks.client.label.MobLabelUtils;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ContainerObjectSelectionList;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,16 +29,20 @@ import static net.fataled.wynnstacks.client.rendering.PuaStyler.stylePUAOnly;
 public class HudConfigScreen extends Screen {
 
     private enum Category {
-        GENERAL("General"),
-        DEBUFF("Debuff HUD"),
-        SATSUJIN("Satsujin HUD"),
-        SYMBOLS("Symbols"),
-        COLORS("Colors");
+        GENERAL("gui.wynnstacks.category.general"),
+        DEBUFF("gui.wynnstacks.category.debuff"),
+        SATSUJIN("gui.wynnstacks.category.satsujin"),
+        SYMBOLS("gui.wynnstacks.category.symbols"),
+        COLORS("gui.wynnstacks.category.colors");
 
-        final String label;
+        final String translationKey;
 
-        Category(String label) {
-            this.label = label;
+        Category(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        Component label() {
+            return Component.translatable(translationKey);
         }
     }
 
@@ -67,14 +71,15 @@ public class HudConfigScreen extends Screen {
             Map.entry(HudConfig.CONFUSION, 0xE03C),
             Map.entry(HudConfig.CONTAMINATION, 0xE043),
             Map.entry(HudConfig.WEAKENED, 0x2694),
-            Map.entry(HudConfig.TWILIGHT, 0xE04B));
+            Map.entry(HudConfig.TWILIGHT, 0xE04B),
+            Map.entry(HudConfig.VULNERABLE, 0xE015));
 
     private final Screen parent;
     private Category current = Category.GENERAL;
-    private final List<ButtonWidget> tabButtons = new ArrayList<>();
+    private final List<Button> tabButtons = new ArrayList<>();
 
     public HudConfigScreen(Screen parent) {
-        super(Text.literal("WynnStacks Config"));
+        super(Component.translatable("gui.wynnstacks.config.title"));
         this.parent = parent;
     }
 
@@ -85,26 +90,26 @@ public class HudConfigScreen extends Screen {
         int y = HEADER_H + PAD;
         for (Category cat : Category.values()) {
             final Category captured = cat;
-            ButtonWidget tab = ButtonWidget.builder(Text.literal(cat.label), b -> selectCategory(captured))
-                    .position(PAD, y)
-                    .size(SIDEBAR_W - PAD * 2, ROW_H)
+            Button tab = Button.builder(cat.label(), b -> selectCategory(captured))
+                    .bounds(PAD, y, SIDEBAR_W - PAD * 2, ROW_H)
                     .build();
             tabButtons.add(tab);
-            addDrawableChild(tab);
+            addRenderableWidget(tab);
             y += ROW_H + GAP;
         }
         refreshTabLabels();
 
         int footerY = this.height - FOOTER_H + (FOOTER_H - ROW_H) / 2;
-        addDrawableChild(ButtonWidget.builder(Text.literal("Reset"), b -> {
+        addRenderableWidget(Button.builder(Component.translatable("gui.wynnstacks.reset"), b -> {
             HudConfigManager.resetAndSave();
-            this.clearAndInit();
-        }).position(PAD, footerY).size(60, ROW_H).build());
+            MobLabelUtils.invalidateCache();
+            this.rebuildWidgets();
+        }).bounds(PAD, footerY, 60, ROW_H).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> {
+        addRenderableWidget(Button.builder(Component.translatable("gui.wynnstacks.done"), b -> {
             HudConfigManager.save();
-            this.client.setScreen(parent);
-        }).position(this.width - PAD - 60, footerY).size(60, ROW_H).build());
+            this.minecraft.gui.setScreen(parent);
+        }).bounds(this.width - PAD - 60, footerY, 60, ROW_H).build());
 
         switch (current) {
             case GENERAL -> populateGeneral();
@@ -117,14 +122,14 @@ public class HudConfigScreen extends Screen {
 
     private void selectCategory(Category cat) {
         current = cat;
-        this.clearAndInit();
+        this.rebuildWidgets();
     }
 
     private void refreshTabLabels() {
         Category[] cats = Category.values();
         for (int i = 0; i < tabButtons.size(); i++) {
-            String prefix = (cats[i] == current) ? "▸ " : "  ";
-            tabButtons.get(i).setMessage(Text.literal(prefix + cats[i].label));
+            String prefix = (cats[i] == current) ? "\u25B8 " : "  ";
+            tabButtons.get(i).setMessage(Component.literal(prefix).append(cats[i].label()));
         }
     }
 
@@ -150,15 +155,19 @@ public class HudConfigScreen extends Screen {
      * ============================================================
      */
 
-    private SliderWidget intSlider(int x, int y, int w, String label,
+    private static MutableComponent labelWithValue(String translationKey, String value) {
+        return Component.translatable(translationKey).append(Component.literal(": " + value));
+    }
+
+    private AbstractSliderButton intSlider(int x, int y, int w, String labelKey,
             int initial, int min, int max,
             IntConsumer apply) {
         double v = (max == min) ? 0 : (initial - min) / (double) (max - min);
-        return new SliderWidget(x, y, w, ROW_H, Text.literal(label + ": " + initial), v) {
+        return new AbstractSliderButton(x, y, w, ROW_H, labelWithValue(labelKey, Integer.toString(initial)), v) {
             @Override
             protected void updateMessage() {
                 int curr = (int) Math.round(min + this.value * (max - min));
-                setMessage(Text.literal(label + ": " + curr));
+                setMessage(labelWithValue(labelKey, Integer.toString(curr)));
             }
 
             @Override
@@ -168,15 +177,16 @@ public class HudConfigScreen extends Screen {
         };
     }
 
-    private SliderWidget floatSlider(int x, int y, int w, String label,
+    private AbstractSliderButton floatSlider(int x, int y, int w, String labelKey,
             float initial, float min, float max, String fmt,
             FloatConsumer apply) {
         double v = (max == min) ? 0 : (initial - min) / (double) (max - min);
-        return new SliderWidget(x, y, w, ROW_H, Text.literal(label + ": " + String.format(fmt, initial)), v) {
+        return new AbstractSliderButton(x, y, w, ROW_H,
+                labelWithValue(labelKey, String.format(Locale.ROOT, fmt, initial)), v) {
             @Override
             protected void updateMessage() {
                 float curr = (float) (min + this.value * (max - min));
-                setMessage(Text.literal(label + ": " + String.format(fmt, curr)));
+                setMessage(labelWithValue(labelKey, String.format(Locale.ROOT, fmt, curr)));
             }
 
             @Override
@@ -187,17 +197,19 @@ public class HudConfigScreen extends Screen {
         };
     }
 
-    private ButtonWidget toggle(int x, int y, int w, String label,
+    private Button toggle(int x, int y, int w, String labelKey,
             BooleanSupplier getter, Consumer<Boolean> apply) {
-        return ButtonWidget.builder(toggleText(label, getter.getAsBoolean()), b -> {
+        return Button.builder(toggleText(labelKey, getter.getAsBoolean()), b -> {
             boolean newVal = !getter.getAsBoolean();
             apply.accept(newVal);
-            b.setMessage(toggleText(label, newVal));
-        }).position(x, y).size(w, ROW_H).build();
+            b.setMessage(toggleText(labelKey, newVal));
+        }).bounds(x, y, w, ROW_H).build();
     }
 
-    private static Text toggleText(String label, boolean on) {
-        return Text.literal(label + ": " + (on ? "ON" : "OFF"));
+    private static MutableComponent toggleText(String labelKey, boolean on) {
+        return Component.translatable(labelKey)
+                .append(Component.literal(": "))
+                .append(Component.translatable(on ? "gui.wynnstacks.on" : "gui.wynnstacks.off"));
     }
 
     @FunctionalInterface
@@ -215,22 +227,22 @@ public class HudConfigScreen extends Screen {
         int x = contentX(), y = contentY();
         int w = Math.min(contentWidth(), 260);
 
-        addDrawableChild(floatSlider(x, y, w, "Target Distance",
+        addRenderableWidget(floatSlider(x, y, w, "gui.wynnstacks.option.target_distance",
                 HudConfig.INSTANCE.maxTargetDistance, 0f, 144f, "%.0f",
                 v -> HudConfig.INSTANCE.maxTargetDistance = v));
         y += ROW_H + GAP;
 
-        addDrawableChild(floatSlider(x, y, w, "Audio Range",
+        addRenderableWidget(floatSlider(x, y, w, "gui.wynnstacks.option.audio_range",
                 (float) HudConfig.INSTANCE.range, 0f, 48f, "%.0f",
                 v -> HudConfig.INSTANCE.range = v));
         y += ROW_H + GAP;
 
-        addDrawableChild(intSlider(x, y, w, "Cone Angle",
+        addRenderableWidget(intSlider(x, y, w, "gui.wynnstacks.option.cone_angle",
                 HudConfig.INSTANCE.coneAngleDeg, 0, 180,
                 v -> HudConfig.INSTANCE.coneAngleDeg = v));
         y += ROW_H + GAP;
 
-        addDrawableChild(toggle(x, y, w, "Ignore Players",
+        addRenderableWidget(toggle(x, y, w, "gui.wynnstacks.option.ignore_players",
                 () -> HudConfig.INSTANCE.ignorePlayers,
                 v -> HudConfig.INSTANCE.ignorePlayers = v));
     }
@@ -239,26 +251,26 @@ public class HudConfigScreen extends Screen {
         int x = contentX(), y = contentY();
         int w = Math.min(contentWidth(), 260);
 
-        addDrawableChild(toggle(x, y, w, "Show HUD",
+        addRenderableWidget(toggle(x, y, w, "gui.wynnstacks.option.show_hud",
                 () -> HudConfig.INSTANCE.showHud,
                 v -> HudConfig.INSTANCE.showHud = v));
         y += ROW_H + GAP;
 
         int maxX = Math.max(1, this.width - 50);
-        HudConfig.INSTANCE.x = MathHelper.clamp(HudConfig.INSTANCE.x, 0, maxX);
-        addDrawableChild(intSlider(x, y, w, "Position X",
+        HudConfig.INSTANCE.x = Math.clamp(HudConfig.INSTANCE.x, 0, maxX);
+        addRenderableWidget(intSlider(x, y, w, "gui.wynnstacks.option.position_x",
                 HudConfig.INSTANCE.x, 0, maxX,
                 v -> HudConfig.INSTANCE.x = v));
         y += ROW_H + GAP;
 
         int maxY = Math.max(1, this.height - 70);
-        HudConfig.INSTANCE.y = MathHelper.clamp(HudConfig.INSTANCE.y, 0, maxY);
-        addDrawableChild(intSlider(x, y, w, "Position Y",
+        HudConfig.INSTANCE.y = Math.clamp(HudConfig.INSTANCE.y, 0, maxY);
+        addRenderableWidget(intSlider(x, y, w, "gui.wynnstacks.option.position_y",
                 HudConfig.INSTANCE.y, 0, maxY,
                 v -> HudConfig.INSTANCE.y = v));
         y += ROW_H + GAP;
 
-        addDrawableChild(floatSlider(x, y, w, "Scale",
+        addRenderableWidget(floatSlider(x, y, w, "gui.wynnstacks.option.scale",
                 HudConfig.INSTANCE.obtain(HudConfig.DEBUFF).scale, 0.5f, 3.0f, "%.2f",
                 v -> HudConfig.INSTANCE.obtain(HudConfig.DEBUFF).scale = v));
     }
@@ -267,41 +279,41 @@ public class HudConfigScreen extends Screen {
         int x = contentX(), y = contentY();
         int w = Math.min(contentWidth(), 260);
 
-        addDrawableChild(toggle(x, y, w, "Show HUD",
+        addRenderableWidget(toggle(x, y, w, "gui.wynnstacks.option.show_hud",
                 () -> HudConfig.INSTANCE.showSatsujinHud,
                 v -> HudConfig.INSTANCE.showSatsujinHud = v));
         y += ROW_H + GAP;
 
         int maxX = Math.max(1, this.width - 50);
-        HudConfig.INSTANCE.satsujinX = MathHelper.clamp(HudConfig.INSTANCE.satsujinX, 0, maxX);
-        addDrawableChild(intSlider(x, y, w, "Position X",
+        HudConfig.INSTANCE.satsujinX = Math.clamp(HudConfig.INSTANCE.satsujinX, 0, maxX);
+        addRenderableWidget(intSlider(x, y, w, "gui.wynnstacks.option.position_x",
                 HudConfig.INSTANCE.satsujinX, 0, maxX,
                 v -> HudConfig.INSTANCE.satsujinX = v));
         y += ROW_H + GAP;
 
         int maxY = Math.max(1, this.height - 70);
-        HudConfig.INSTANCE.satsujinY = MathHelper.clamp(HudConfig.INSTANCE.satsujinY, 0, maxY);
-        addDrawableChild(intSlider(x, y, w, "Position Y",
+        HudConfig.INSTANCE.satsujinY = Math.clamp(HudConfig.INSTANCE.satsujinY, 0, maxY);
+        addRenderableWidget(intSlider(x, y, w, "gui.wynnstacks.option.position_y",
                 HudConfig.INSTANCE.satsujinY, 0, maxY,
                 v -> HudConfig.INSTANCE.satsujinY = v));
         y += ROW_H + GAP;
 
-        addDrawableChild(floatSlider(x, y, w, "Scale",
+        addRenderableWidget(floatSlider(x, y, w, "gui.wynnstacks.option.scale",
                 HudConfig.INSTANCE.obtain(HudConfig.SATSUJIN).scale, 0.5f, 3.0f, "%.2f",
                 v -> HudConfig.INSTANCE.obtain(HudConfig.SATSUJIN).scale = v));
         y += ROW_H + GAP;
 
-        addDrawableChild(floatSlider(x, y, w, "Volume",
+        addRenderableWidget(floatSlider(x, y, w, "gui.wynnstacks.option.volume",
                 HudConfig.INSTANCE.volume, 0f, 100f, "%.0f",
                 v -> HudConfig.INSTANCE.volume = v));
         y += ROW_H + GAP;
 
-        addDrawableChild(toggle(x, y, w, "Aspect Lvl 2",
+        addRenderableWidget(toggle(x, y, w, "gui.wynnstacks.option.aspect_lvl2",
                 () -> HudConfig.INSTANCE.aspectLvl2,
                 v -> HudConfig.INSTANCE.aspectLvl2 = v));
         y += ROW_H + GAP;
 
-        addDrawableChild(toggle(x, y, w, "Use End Sounds",
+        addRenderableWidget(toggle(x, y, w, "gui.wynnstacks.option.use_end_sounds",
                 () -> HudConfig.INSTANCE.useEndSounds,
                 v -> HudConfig.INSTANCE.useEndSounds = v));
     }
@@ -318,21 +330,23 @@ public class HudConfigScreen extends Screen {
             int cp = Integer.parseInt(hex, 16);
             String icon = new String(Character.toChars(cp));
 
-            ButtonWidget[] holder = new ButtonWidget[1];
+            Button[] holder = new Button[1];
             Runnable refresh = () -> {
                 boolean on = HudConfig.INSTANCE.chosenSymbols.getOrDefault(key, false);
-                String label = icon + "  (" + hex.toUpperCase(Locale.ROOT) + ")  " + (on ? "ON" : "OFF");
+                String state = Component.translatable(on ? "gui.wynnstacks.on" : "gui.wynnstacks.off").getString();
+                String label = icon + "  (" + hex.toUpperCase(Locale.ROOT) + ")  " + state;
                 holder[0].setMessage(stylePUAOnly(label));
             };
-            ButtonWidget btn = ButtonWidget.builder(Text.literal("..."), b -> {
+            Button btn = Button.builder(Component.literal("..."), b -> {
                 boolean newVal = !HudConfig.INSTANCE.chosenSymbols.getOrDefault(key, false);
                 HudConfig.INSTANCE.chosenSymbols.put(key, newVal);
                 HudConfig.bumpSymbolVersion();
+                MobLabelUtils.invalidateCache();
                 refresh.run();
-            }).position(x + col * (colW + GAP), y).size(colW, ROW_H).build();
+            }).bounds(x + col * (colW + GAP), y, colW, ROW_H).build();
             holder[0] = btn;
             refresh.run();
-            addDrawableChild(btn);
+            addRenderableWidget(btn);
 
             col++;
             if (col >= 2) {
@@ -347,12 +361,12 @@ public class HudConfigScreen extends Screen {
         int w = contentWidth();
         int h = contentHeight();
 
-        ProfileListWidget list = new ProfileListWidget(this.client, w, h, y, 26);
-        list.setX(x);
+        ProfileListWidget list = new ProfileListWidget(this.minecraft, w, h, y, 26);
         for (Map.Entry<String, HudConfig.Profile> e : HudConfig.INSTANCE.profiles.entrySet()) {
-            list.addProfileEntry(new ProfileEntry(e.getKey(), e.getValue(), this.textRenderer));
+            list.addProfileEntry(new ProfileEntry(e.getKey(), e.getValue(), this.font));
         }
-        addDrawableChild(list);
+        list.updateSizeAndPosition(w, h, y, x);
+        addRenderableWidget(list);
     }
 
     /*
@@ -362,35 +376,38 @@ public class HudConfigScreen extends Screen {
      */
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor ctx) {
         ctx.fill(0, 0, this.width, this.height, BG_OVERLAY);
 
         // Sidebar panel + borders
         ctx.fill(0, HEADER_H, SIDEBAR_W, this.height - FOOTER_H, PANEL_FILL);
-        ctx.drawHorizontalLine(0, this.width - 1, HEADER_H - 1, PANEL_BORDER);
-        ctx.drawHorizontalLine(0, this.width - 1, this.height - FOOTER_H, PANEL_BORDER);
-        ctx.drawVerticalLine(SIDEBAR_W, HEADER_H, this.height - FOOTER_H, PANEL_BORDER);
+        ctx.horizontalLine(0, this.width - 1, HEADER_H - 1, PANEL_BORDER);
+        ctx.horizontalLine(0, this.width - 1, this.height - FOOTER_H, PANEL_BORDER);
+        ctx.verticalLine(SIDEBAR_W, HEADER_H, this.height - FOOTER_H, PANEL_BORDER);
+    }
 
-        super.render(ctx, mouseX, mouseY, delta);
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        super.extractRenderState(ctx);
 
         // Header title
-        ctx.drawTextWithShadow(this.textRenderer, this.title,
-                PAD, (HEADER_H - this.textRenderer.fontHeight) / 2, TITLE_RGB);
+        ctx.text(this.font, this.title,
+                PAD, (HEADER_H - this.font.lineHeight) / 2, TITLE_RGB);
 
         // Current category caption in the content area
-        ctx.drawTextWithShadow(this.textRenderer, Text.literal(current.label),
+        ctx.text(this.font, current.label(),
                 contentX(), HEADER_H + PAD, CAT_TITLE_RGB);
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         HudConfigManager.save();
-        this.client.setScreen(parent);
+        this.minecraft.gui.setScreen(parent);
     }
 
     /*
@@ -399,8 +416,8 @@ public class HudConfigScreen extends Screen {
      * ============================================================
      */
 
-    private static class ProfileListWidget extends ElementListWidget<ProfileEntry> {
-        ProfileListWidget(MinecraftClient client, int width, int height, int top, int itemHeight) {
+    private static class ProfileListWidget extends ContainerObjectSelectionList<ProfileEntry> {
+        ProfileListWidget(Minecraft client, int width, int height, int top, int itemHeight) {
             super(client, width, height, top, itemHeight);
         }
 
@@ -410,60 +427,66 @@ public class HudConfigScreen extends Screen {
         }
 
         @Override
-        protected int getScrollbarX() {
+        protected int scrollBarX() {
             return getX() + getWidth() - 6;
         }
     }
 
-    private static class ProfileEntry extends ElementListWidget.Entry<ProfileEntry> {
+    private static class ProfileEntry extends ContainerObjectSelectionList.Entry<ProfileEntry> {
         private final String name;
+        private final Component displayName;
         private final HudConfig.Profile profile;
-        private final TextFieldWidget solid;
-        private final TextFieldWidget outline;
-        private final TextFieldWidget thickness;
-        private final List<Element> children;
+        private final EditBox solid;
+        private final EditBox outline;
+        private final EditBox thickness;
+        private final List<EditBox> fields;
 
-        ProfileEntry(String name, HudConfig.Profile profile, net.minecraft.client.font.TextRenderer tr) {
+        ProfileEntry(String name, HudConfig.Profile profile, Font font) {
             this.name = name;
+            this.displayName = Component.translatable("gui.wynnstacks.profile." + name.toLowerCase(Locale.ROOT));
             this.profile = profile;
-            this.solid = makeField(tr, hex6(profile.solidRgb), 8);
-            this.outline = makeField(tr, hex6(profile.outlineRgb), 8);
-            this.thickness = makeField(tr, ftoa(profile.outlineThicknessPx), 6);
+            this.solid = makeField(font, hex6(profile.solidRgb), 8);
+            this.outline = makeField(font, hex6(profile.outlineRgb), 8);
+            this.thickness = makeField(font, ftoa(profile.outlineThicknessPx), 6);
 
-            this.solid.setChangedListener(t -> {
+            this.solid.setResponder(t -> {
                 Integer v = parseHex(t);
-                if (v != null)
+                if (v != null) {
                     profile.solidRgb = v;
+                    HudConfig.bumpSymbolVersion();
+                }
             });
-            this.outline.setChangedListener(t -> {
+            this.outline.setResponder(t -> {
                 Integer v = parseHex(t);
-                if (v != null)
+                if (v != null) {
                     profile.outlineRgb = v;
+                    HudConfig.bumpSymbolVersion();
+                }
             });
-            this.thickness.setChangedListener(t -> {
+            this.thickness.setResponder(t -> {
                 try {
                     profile.outlineThicknessPx = Math.max(0f, Float.parseFloat(t));
+                    HudConfig.bumpSymbolVersion();
                 } catch (NumberFormatException ignored) {
                 }
             });
 
-            this.children = List.of(solid, outline, thickness);
+            this.fields = List.of(solid, outline, thickness);
         }
 
-        private static TextFieldWidget makeField(net.minecraft.client.font.TextRenderer tr, String initial,
-                int maxLen) {
-            TextFieldWidget tf = new TextFieldWidget(tr, 0, 0, 56, 18, Text.empty());
+        private static EditBox makeField(Font font, String initial, int maxLen) {
+            EditBox tf = new EditBox(font, 0, 0, 56, 18, Component.empty());
             tf.setMaxLength(maxLen);
-            tf.setText(initial);
+            tf.setValue(initial);
             return tf;
         }
 
         private static String hex6(int rgb) {
-            return String.format("%06X", rgb & 0xFFFFFF);
+            return String.format(Locale.ROOT, "%06X", rgb & 0xFFFFFF);
         }
 
         private static String ftoa(float v) {
-            return (v % 1f == 0f) ? Integer.toString((int) v) : String.format("%.1f", v);
+            return (v % 1f == 0f) ? Integer.toString((int) v) : String.format(Locale.ROOT, "%.1f", v);
         }
 
         private static Integer parseHex(String raw) {
@@ -472,8 +495,12 @@ public class HudConfigScreen extends Screen {
                 s = s.substring(1);
             else if (s.startsWith("0x") || s.startsWith("0X"))
                 s = s.substring(2);
-            if (!s.matches("(?i)^[0-9a-f]{6}$"))
+            if (s.length() != 6)
                 return null;
+            for (int i = 0; i < 6; i++) {
+                if (Character.digit(s.charAt(i), 16) < 0)
+                    return null;
+            }
             try {
                 return Integer.parseInt(s, 16) & 0xFFFFFF;
             } catch (NumberFormatException e) {
@@ -482,8 +509,8 @@ public class HudConfigScreen extends Screen {
         }
 
         @Override
-        public void render(DrawContext ctx, int mouseX, int mouseY, boolean hovered, float tickDelta) {
-            var tr = MinecraftClient.getInstance().textRenderer;
+        public void extractContent(GuiGraphicsExtractor ctx, boolean hovered) {
+            var font = Minecraft.getInstance().font;
 
             int x = getContentX();
             int y = getContentY();
@@ -492,13 +519,13 @@ public class HudConfigScreen extends Screen {
             // Glyph (if this profile maps to a stat symbol)
             Integer cp = PROFILE_CODEPOINTS.get(name);
             int textX = x + 4;
-            int textY = y + (entryHeight - tr.fontHeight) / 2;
+            int textY = y + (entryHeight - font.lineHeight) / 2;
             if (cp != null) {
-                Text glyph = stylePUAOnly(new String(Character.toChars(cp)));
-                ctx.drawTextWithShadow(tr, glyph, textX, textY, 0xFFFFFFFF);
+                Component glyph = stylePUAOnly(new String(Character.toChars(cp)));
+                ctx.text(font, glyph, textX, textY, 0xFFFFFFFF);
                 textX += 14;
             }
-            ctx.drawTextWithShadow(tr, name, textX, textY, 0xFFEEEEEE);
+            ctx.text(font, displayName, textX, textY, 0xFFEEEEEE);
 
             // Live swatch reflecting profile.solidRgb
             int swatchX = x + 100;
@@ -523,19 +550,19 @@ public class HudConfigScreen extends Screen {
             thickness.setX(fieldsX + 124);
             thickness.setY(fieldsY);
             thickness.setWidth(36);
-            solid.render(ctx, mouseX, mouseY, tickDelta);
-            outline.render(ctx, mouseX, mouseY, tickDelta);
-            thickness.render(ctx, mouseX, mouseY, tickDelta);
+            solid.extractRenderState(ctx);
+            outline.extractRenderState(ctx);
+            thickness.extractRenderState(ctx);
         }
 
         @Override
-        public List<? extends Element> children() {
-            return children;
+        public List<? extends GuiEventListener> children() {
+            return fields;
         }
 
         @Override
-        public List<? extends Selectable> selectableChildren() {
-            return List.of();
+        public List<? extends NarratableEntry> narratables() {
+            return fields;
         }
     }
 }

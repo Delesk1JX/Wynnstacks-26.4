@@ -1,5 +1,3 @@
-//TODO make sure to make a way to update / validate the config file
-
 package net.fataled.wynnstacks.client.config;
 
 import com.google.gson.annotations.SerializedName;
@@ -43,7 +41,7 @@ public class HudConfig {
     @SerializedName("y")
     public int y = 10;
     @SerializedName("Target Distance")
-    public float maxTargetDistance = 72.0f; // This is used raycastutils
+    public float maxTargetDistance = 72.0f; // This is used by RaycastUtils
     @SerializedName("debug")
     public boolean debug = false;
     @SerializedName("range")
@@ -114,86 +112,30 @@ public class HudConfig {
         }
     }
 
+    private static Profile profile(int solidRgb, int outlineRgb) {
+        Profile p = new Profile();
+        p.solidRgb = solidRgb;
+        p.outlineThicknessPx = 0f;
+        p.outlineRgb = outlineRgb;
+        return p;
+    }
+
     private static Map<String, Profile> defaultProfiles() {
         Map<String, Profile> m = new LinkedHashMap<>();
 
-        Profile debuff = new Profile();
-        debuff.solidRgb = 0xFFFFFF;
-        debuff.outlineThicknessPx = 0f;
-        debuff.outlineRgb = 0x0000F;
-        m.put(DEBUFF, debuff);
-
-        Profile satsu = new Profile();
-        satsu.solidRgb = 0xFFFFFF;
-        satsu.outlineThicknessPx = 0f;
-        satsu.outlineRgb = 0x0000F;
-        m.put(SATSUJIN, satsu);
-
-        Profile marked = new Profile();
-        marked.solidRgb = 0xFF1F1F;
-        marked.outlineThicknessPx = 0f;
-        marked.outlineRgb = 0x0000F;
-        m.put(MARKED, marked);
-
-        Profile discombobulate = new Profile();
-        discombobulate.solidRgb = 0xFFFFFF;
-        discombobulate.outlineThicknessPx = 0f;
-        discombobulate.outlineRgb = 0x0000F;
-        m.put(DISCOMBOBULATE, discombobulate);
-
-        Profile poison = new Profile();
-        poison.solidRgb = 0xFFFFFF;
-        poison.outlineThicknessPx = 0f;
-        poison.outlineRgb = 0x0000F;
-        m.put(POISON, poison);
-
-        Profile tricks = new Profile();
-        tricks.solidRgb = 0xFFFFFF;
-        tricks.outlineThicknessPx = 0f;
-        tricks.outlineRgb = 0x0000F;
-        m.put(TRICKS, tricks);
-
-        Profile drained = new Profile();
-        drained.solidRgb = 0xFFFFFF;
-        drained.outlineThicknessPx = 0f;
-        drained.outlineRgb = 0x0000F;
-        m.put(DRAINED, drained);
-
-        Profile enkindled = new Profile();
-        enkindled.solidRgb = 0xFFFFFF;
-        enkindled.outlineThicknessPx = 0f;
-        enkindled.outlineRgb = 0x0000F;
-        m.put(ENKINDLED, enkindled);
-
-        Profile confusion = new Profile();
-        confusion.solidRgb = 0xFFFFFF;
-        confusion.outlineThicknessPx = 0f;
-        confusion.outlineRgb = 0x0000F;
-        m.put(CONFUSION, confusion);
-
-        Profile contamination = new Profile();
-        contamination.solidRgb = 0xFFFFFF;
-        contamination.outlineThicknessPx = 0f;
-        contamination.outlineRgb = 0x0000F;
-        m.put(CONTAMINATION, contamination);
-
-        Profile weakened = new Profile();
-        weakened.solidRgb = 0xFFFFFF;
-        weakened.outlineThicknessPx = 0f;
-        weakened.outlineRgb = 0x0000F;
-        m.put(WEAKENED, weakened);
-
-        Profile twilight = new Profile();
-        twilight.solidRgb = 0xFFFFFF;
-        twilight.outlineThicknessPx = 0f;
-        twilight.outlineRgb = 0x0000F;
-        m.put(TWILIGHT, twilight);
-
-        Profile vulnerable = new Profile();
-        vulnerable.solidRgb = 0xFFFFFF;
-        vulnerable.outlineThicknessPx = 0f;
-        vulnerable.outlineRgb = 0x0000F;
-        m.put(VULNERABLE, vulnerable);
+        m.put(DEBUFF, profile(0xFFFFFF, 0x0000F));
+        m.put(SATSUJIN, profile(0xFFFFFF, 0x0000F));
+        m.put(MARKED, profile(0xFF1F1F, 0x0000F));
+        m.put(DISCOMBOBULATE, profile(0xFFFFFF, 0x0000F));
+        m.put(POISON, profile(0xFFFFFF, 0x0000F));
+        m.put(TRICKS, profile(0xFFFFFF, 0x0000F));
+        m.put(DRAINED, profile(0xFFFFFF, 0x0000F));
+        m.put(ENKINDLED, profile(0xFFFFFF, 0x0000F));
+        m.put(CONFUSION, profile(0xFFFFFF, 0x0000F));
+        m.put(CONTAMINATION, profile(0xFFFFFF, 0x0000F));
+        m.put(WEAKENED, profile(0xFFFFFF, 0x0000F));
+        m.put(TWILIGHT, profile(0xFFFFFF, 0x0000F));
+        m.put(VULNERABLE, profile(0xFFFFFF, 0x0000F));
 
         return m;
     }
@@ -215,6 +157,7 @@ public class HudConfig {
     public void copyFrom(HudConfig src) {
         if (src == null)
             return;
+        this.debugMode = src.debugMode;
         this.x = src.x;
         this.y = src.y;
         this.maxTargetDistance = src.maxTargetDistance;
@@ -233,9 +176,8 @@ public class HudConfig {
             this.chosenSymbols = new LinkedHashMap<>(src.chosenSymbols);
         if (src.profiles != null)
             this.profiles = new LinkedHashMap<>(src.profiles);
-        for (var p : src.profiles.values())
+        for (var p : this.profiles.values())
             p.normalize();
-        ;
     }
 
     public Profile obtain(String key) {

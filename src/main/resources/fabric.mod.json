@@ -3,9 +3,25 @@
   "id": "wynnstacks",
   "version": "${version}",
   "name": "WynnStacks",
-  "description": "Js here to help skill issued players",
-  "authors": ["Fataled"],
-  "contact": {},
+  "description": "Client-side HUD for Wynncraft that shows mob debuff stacks and tracks the Satsujin (Shadestepper aspect) cooldown.",
+  "authors": [
+    "Fataled"
+  ],
+  "contributors": [
+    "Delesk1JX"
+  ],
+  "contact": {
+    "homepage": "https://modrinth.com/mod/wynnstacks-unofficial-port",
+    "sources": "https://github.com/Delesk1JX/Wynnstacks-26.4",
+    "issues": "https://github.com/Delesk1JX/Wynnstacks-26.4/issues"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "modmenu.modrinth": "https://modrinth.com/mod/wynnstacks-unofficial-port"
+      }
+    }
+  },
   "license": "MIT",
   "icon": "assets/wynnstacks/icon.png",
   "environment": "client",
@@ -16,16 +32,14 @@
     "modmenu": [
       "net.fataled.wynnstacks.client.integration.WynnstacksModMenu"
     ]
-
   },
   "depends": {
     "fabricloader": ">=${loader_version}",
-    "fabric": "*",
-    "minecraft": ">=${minecraft_version}"
+    "fabric-api": "*",
+    "minecraft": ">=26.4 <26.5",
+    "java": ">=25"
   },
-  "custom": {
-    "modmenu": {
-      "update_checker": true
-    }
+  "suggests": {
+    "modmenu": ">=${modmenu_version}"
   }
 }
