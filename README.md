@@ -161,6 +161,16 @@ a dev client with the mod loaded:
 
 Licensed under the **MIT License** — see [LICENSE](LICENSE).
 
+## AI disclosure
+
+The upstream WynnStacks 1.21.11 codebase by Fataled is human-written and does
+not contain AI-generated content. The Minecraft 26.4 / 26.4.1 port changes in
+this repository (API migration, performance fixes, config-screen rewrite, and
+localization integration) were written with AI assistance. The Russian
+localization, this README, and some reworded UI/help strings were drafted with
+AI assistance. No AI-generated textures, icons, models, or other visual assets
+are included — all assets come from the original mod.
+
 ## Disclaimer
 
 WynnStacks is not affiliated with or endorsed by Wynncraft or Mojang. It only
